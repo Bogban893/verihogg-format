@@ -9,6 +9,7 @@
 #include <gsl/span>
 #include <mutex>
 #include <string>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -18,6 +19,8 @@
 #include "data/format_warning.h"
 #include "data/lex_context.h"
 #include "formatter.h"
+#include "pipeline/cache_build_id.h"
+#include "pipeline/cache_manager.h"
 #include "pipeline/format_checker.h"
 #include "pipeline/summary.h"
 
@@ -37,7 +40,8 @@ auto writeFile(const std::filesystem::path& path, std::string_view content)
 // Workers only write their own result slot; diagnostics are emitted after
 // joining so their order follows the input files rather than scheduling.
 auto checkInParallel(gsl::span<const std::filesystem::path> files,
-                     gsl::span<const FormatStyle> styles)
+                     gsl::span<const FormatStyle> styles,
+                     const CacheManager* cache, std::string_view build_id)
     -> std::vector<CheckResult> {
   std::vector<CheckResult> results(files.size());
   std::atomic<size_t> next{0};
@@ -52,7 +56,8 @@ auto checkInParallel(gsl::span<const std::filesystem::path> files,
         if (i >= files.size()) {
           break;
         }
-        results.at(i) = FormatChecker(styles[i]).checkFile(files[i]);
+        results.at(i) =
+            FormatChecker(styles[i]).checkFile(files[i], cache, build_id);
       }
     } catch (...) {
       const std::scoped_lock lock{error_mutex};
@@ -117,13 +122,30 @@ auto runFormatter(gsl::span<const std::filesystem::path> files,
                   gsl::span<const FormatStyle> styles, const RunConfig& run,
                   Streams streams) -> int {
   if (run.check) {
-    const auto results = checkInParallel(files, styles);
+    std::optional<CacheManager> cache;
+    std::string_view build_id;
+    if (run.cache_directory) {
+      const auto& identity = formatterBuildId();
+      if (identity) {
+        cache.emplace(*run.cache_directory);
+        build_id = *identity;
+      } else {
+        *streams.err
+            << "Warning: cannot identify formatter build; cache disabled\n";
+      }
+    }
+    const auto results =
+        checkInParallel(files, styles, cache ? &*cache : nullptr, build_id);
     int failed = 0;
     bool has_warnings = false;
     std::vector<summary::FileReport> reports;
     reports.reserve(files.size());
     for (size_t i = 0; i < files.size(); ++i) {
       const auto& result = results.at(i);
+      if (result.cache_error) {
+        *streams.err << "Warning: cannot use cache for " << files[i].string()
+                     << "\n";
+      }
       has_warnings = has_warnings || !result.warnings.empty();
       reports.push_back(summary::makeFileReport(
           files[i].string(), toSummaryItems(result.warnings)));
