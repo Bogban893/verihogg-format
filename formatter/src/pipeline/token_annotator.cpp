@@ -5,6 +5,7 @@
 #include <slang/parsing/TokenKind.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <gsl/span>
@@ -154,7 +155,6 @@ auto TokenAnnotator::determineTokenTypes(
 
   bool after_hash = false;
   bool next_is_module_name = false;
-  bool next_is_instance_name = false;
 
   for (size_t i = 0; i < tokens.size(); ++i) {
     auto& ft = tokens[i];
@@ -181,6 +181,11 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::EndModuleKeyword:
         ft.type = TokenType::kEndModuleKeyword;
+        continue;
+
+      case TK::InterfaceKeyword:
+        ft.type = TokenType::kGeneric;
+        next_is_module_name = true;
         continue;
 
       case TK::FunctionKeyword:
@@ -469,16 +474,22 @@ auto TokenAnnotator::determineTokenTypes(
       // -- Identifiers -------------------------------------------------
       case TK::Identifier:
       case TK::SystemIdentifier: {
-        // TreeUnwrapper (parseInstantiation) puts the closing ')' of a
-        // '#(...)' parameter list at the start of the instance-name line.
-        // The identifier that follows is the instance name.
-        if (i == 1 && tokens[0].token.kind == TK::CloseParenthesis) {
-          ft.type = TokenType::kInstanceName;
-        } else if (next_is_module_name) {
+        // A nonempty parameter override starts this line with ')'. An empty
+        // override keeps the type and '#()' on the instance-name line.
+        constexpr std::array kEmptyOverridePrefix = {TK::Identifier, TK::Hash,
+                                                     TK::OpenParenthesis,
+                                                     TK::CloseParenthesis};
+        const bool followsEmptyOverride =
+            i == kEmptyOverridePrefix.size() &&
+            std::ranges::equal(
+                tokens.first(i), kEmptyOverridePrefix, {},
+                [](const FormatToken& token) { return token.token.kind; });
+        if (next_is_module_name) {
           ft.type = TokenType::kModuleName;
           next_is_module_name = false;
-        } else if (next_is_instance_name || prev_type == TokenType::kTypeName) {
-          next_is_instance_name = false;
+        } else if ((i == 1 &&
+                    tokens.front().token.kind == TK::CloseParenthesis) ||
+                   followsEmptyOverride || prev_type == TokenType::kTypeName) {
           ft.type = TokenType::kInstanceName;
         } else if ((prev_type == TokenType::kDot &&
                     ctx.top() == Context::kInstancePorts) ||
@@ -510,6 +521,11 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::ParameterKeyword:
       case TK::LocalParamKeyword:
       case TK::GenVarKeyword:
+      case TK::EndInterfaceKeyword:
+      case TK::StaticKeyword:
+      case TK::AutomaticKeyword:
+      case TK::ExtendsKeyword:
+      case TK::TypeKeyword:
       case TK::ReturnKeyword:
         ft.type = TokenType::kGeneric;
         continue;

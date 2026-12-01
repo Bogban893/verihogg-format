@@ -81,6 +81,13 @@ Formatting options:
       --check                          Check formatting without rewriting files
       --no-links                       Omit GitHub issue links in the summary
 
+List indentation options (indent | wrap, default: indent):
+  Adds indentation_spaces (indent) or wrap_spaces (wrap) to the block's indentation.
+      --port_declarations_indentation
+      --formal_parameters_indentation
+      --named_parameter_indentation
+      --named_port_indentation
+
 The style options below are reserved and do not affect formatting yet.
 Line-wrap search currently always runs, regardless of --try_wrap_long_lines.
 
@@ -108,12 +115,6 @@ Alignment options:
 
 Indentation options:
       --module_body_indentation <mode>  indent | none (default: indent)
-
-  List indentation (indent | wrap, default: wrap):
-      --port_declarations_indentation
-      --formal_parameters_indentation
-      --named_parameter_indentation
-      --named_port_indentation
 
 List layout options:
   Opening placement (same-line | next-line | preserve, default: same-line):

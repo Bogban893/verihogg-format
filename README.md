@@ -132,7 +132,49 @@ These options affect the current formatter:
 
 The formatter currently runs its line-wrap search regardless of the reserved `try_wrap_long_lines` setting. Comments and unsupported regions are preserved rather than reflowed into a new comment style.
 
-The CLI and schema also accept **reserved style options** that are validated and stored but do not yet change output. They include per-context alignment (`port_declarations_alignment`, `assignment_statement_alignment`, and the other `*_alignment` options), per-context indentation (`*_indentation`), `alignment_group_boundary`, and the boolean options `port_declarations_right_align_packed_dimensions`, `port_declarations_right_align_unpacked_dimensions`, `compact_indexing_and_selections`, `class_parameter_space`, `expand_coverpoints`, and `try_wrap_long_lines`. See `verihogg-format --help` and the [configuration schema](schemas/verihogg-format.schema.json) for the complete list and allowed values. Boolean style options, including `wrap_end_else_clauses`, have a `--no_<name>` form to override a true value from a config file.
+### List indentation
+
+These options work through both the CLI and the configuration file:
+
+| Option | Applies to |
+| ------ | ---------- |
+| `--port_declarations_indentation MODE` | Port lists in module and interface headers. |
+| `--formal_parameters_indentation MODE` | Formal parameter lists (`#(...)`) in module, interface and class headers. |
+| `--named_parameter_indentation MODE` | Named parameter assignments in instantiations. |
+| `--named_port_indentation MODE` | Named port connections, including `.*`, in instantiations. |
+
+`MODE` is `indent` or `wrap` (default `indent`). Each list item gets the enclosing
+block's indentation plus `indentation_spaces` for `indent`, or `wrap_spaces`
+for `wrap`. Closing parentheses stay at the header's indentation. Compiler
+directives inside lists stay in column zero. The named options leave positional
+arguments unchanged.
+
+```yaml
+version: "0.1.0"
+indentation_spaces: 2
+wrap_spaces: 4
+port_declarations_indentation: indent
+formal_parameters_indentation: wrap
+named_parameter_indentation: indent
+named_port_indentation: wrap
+```
+
+With these settings, module ports start two spaces from the left margin and
+formal parameters start four spaces from it. Inside a module body, named
+parameter assignments start at four spaces and named port connections at six.
+
+With the built-in widths, `indent` adds two spaces and `wrap` adds four.
+Nonempty formal parameter lists use one item per line.
+
+### Reserved style options
+
+The CLI and schema also accept reserved options that are validated and stored
+without changing output. They include per-context alignment, module body
+indentation, list opening and comma placement, parameter override line breaks,
+and spacing options. See `verihogg-format --help` and the
+[configuration schema](schemas/verihogg-format.schema.json) for the full list and
+allowed values. Boolean style options have a `--no_<name>` form to override a
+true value from a configuration file.
 
 ## Configuration
 
