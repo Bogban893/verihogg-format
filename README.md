@@ -3,7 +3,7 @@
 [![CMake Build](https://github.com/verihogg/verihogg-format/actions/workflows/build.yml/badge.svg)](https://github.com/verihogg/verihogg-format/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**verihogg-format** formats SystemVerilog source files. It adjusts indentation and spacing, aligns groups such as module ports, joins short statements where they fit, and searches for line breaks around a configurable column target. It can print a preview, rewrite files, or check formatting in CI.
+**verihogg-format** formats SystemVerilog source files. It adjusts indentation and spacing, aligns groups such as module ports, joins short statements where they fit, and can search for line breaks around a configurable column target. It can print a preview, rewrite files, or check formatting in CI.
 
 The formatter is under active development. It recognizes common source patterns but does not cover the full SystemVerilog language. When it cannot safely format a region, it reports a warning and preserves the original text where possible.
 
@@ -62,7 +62,7 @@ end
 endmodule
 ```
 
-Output with `--column_limit 40`:
+Output with `--column_limit 40 --try_wrap_long_lines`:
 
 ```systemverilog
 module demo (
@@ -124,13 +124,30 @@ These options affect the current formatter:
 | `-b, --line_break_penalty N` | `2` | Cost of adding a line break in layout search. |
 | `-p, --over_column_limit_penalty N` | `100` | Overflow penalty used by layout search. |
 | `-t, --line_terminator MODE` | `auto` | `auto`, `lf`, or `crlf`. Currently `auto` emits LF. |
+| `--try_wrap_long_lines` | off | Search for additional line breaks toward the column limit. |
+| `--no_try_wrap_long_lines` | | Disable optional wrapping, overriding a YAML value. |
 | `--config PATH` | automatic search | Load one specific YAML configuration file. |
 | `-n, --inplace` | off | Rewrite input files. |
 | `--check` | off | Check without rewriting input files. |
 | `--no-links` | off | Hide GitHub issue links in the diagnostic summary, including in `--check`. |
 | `--wrap_end_else_clauses` | off | Put a block-closing `end` and the following `else` on separate lines. |
 
-The formatter currently runs its line-wrap search regardless of the reserved `try_wrap_long_lines` setting. Comments and unsupported regions are preserved rather than reflowed into a new comment style.
+### Long-line wrapping
+
+With `try_wrap_long_lines: false`, the default, lines within `column_limit`
+receive normal spacing. When a logical line still exceeds the limit after
+normal spacing and mandatory breaks, the formatter preserves its original
+inter-token whitespace, including existing line breaks and tabs, along with
+comments. It still formats the initial indentation. Structural and mandatory
+breaks, rules that prohibit breaks, and tabular alignment apply in both modes.
+
+Set `try_wrap_long_lines: true` in YAML or pass `--try_wrap_long_lines` to
+choose additional breaks using `column_limit`, `wrap_spaces`, and the line-break
+penalties. If the search reaches its token or state limit, the formatter uses
+the same behavior as when optimization is disabled.
+
+Earlier versions always ran the search. Enable the option to restore automatic
+line-wrap optimization.
 
 ### List indentation
 
@@ -194,7 +211,7 @@ The config is checked against the [JSON Schema](schemas/verihogg-format.schema.j
 
 ## How it works and current limits
 
-The pipeline lexes source with [slang](https://github.com/MikePopoloski/slang), normalizes tokens, forms structural lines, annotates spacing, assigns layout policies, joins eligible short lines, aligns groups, searches for line breaks, and prints the result. The formatter works on source text; it does not elaborate or compile a design.
+The pipeline lexes source with [slang](https://github.com/MikePopoloski/slang), normalizes tokens, forms structural lines, annotates spacing, assigns layout policies, joins eligible short lines, aligns groups, optionally searches for additional line breaks, and prints the result. The formatter works on source text; it does not elaborate or compile a design.
 
 - The column limit is a soft target. Line wrapping and alignment may still leave long lines.
 - Short control-flow bodies can join their headers when they fit. Blocks, directives, comments, and required breaks keep separate lines.

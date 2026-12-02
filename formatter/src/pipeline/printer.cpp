@@ -60,11 +60,14 @@ class PrintState {
 
   auto appendComment(std::string_view text) -> void { current_.append(text); }
 
-  auto finishLine(bool preserve_source_break = false) -> void {
-    trimCurrentLine();
+  auto finishLine(bool preserve_source_break = false,
+                  bool trim_trailing_spaces = true) -> void {
+    if (trim_trailing_spaces) {
+      trimCurrentLine();
+    }
     // A layout break can precede a trailing comment on the same source line.
-    // After a newline preserved inside a multiline comment, subsequent trivia
-    // belongs to the next physical line instead.
+    // After a preserved source break, subsequent trivia belongs to a different
+    // physical line.
     lines_.push_back(CompletedLine{
         .text = std::move(current_),
         .accepts_trailing_comment = current_has_code_ && !preserve_source_break,
@@ -152,14 +155,17 @@ class PrintState {
   // preceding physical line. Preserve that attachment, including at EOF.
   auto attachTrailingBlockComment(const Trivia& comment,
                                   std::string_view spaces_before) -> bool {
-    if (!current_.empty() || lines_.empty() ||
-        !lines_.back().accepts_trailing_comment) {
+    if (current_.empty()) {
+      if (lines_.empty() || !lines_.back().accepts_trailing_comment) {
+        return false;
+      }
+      current_ = std::move(lines_.back().text);
+      current_has_code_ = true;
+      current_anchor_ = lines_.back().source_offset;
+      lines_.pop_back();
+    } else if (!current_has_code_) {
       return false;
     }
-    current_ = std::move(lines_.back().text);
-    current_has_code_ = true;
-    current_anchor_ = lines_.back().source_offset;
-    lines_.pop_back();
     appendRaw(spaces_before);
     appendPreservedText(comment.getRawText());
     finishLineIfNeeded();
@@ -441,6 +447,18 @@ auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
                                       .action = TokenAction::kAppend}
                  : ft.decision;
 
+    if (decision.action == TokenAction::kPreserve) {
+      for (const Trivia& trivia : ft.token.trivia()) {
+        if (trivia.kind == TriviaKind::EndOfLine) {
+          state.finishLine(true, false);
+        } else {
+          state.appendRaw(triviaText(trivia));
+        }
+      }
+      state.appendToken(ft.token.rawText(), ft.token.location().offset());
+      continue;
+    }
+
     const size_t tcs = (i == 0) ? ft.before.comment_spaces : 0;
 
     const TriviaEffect trivia =
@@ -452,6 +470,21 @@ auto printLine(const UnwrappedLine<FormatToken>& line, PrintState& state,
 
     if (ft.token.kind == slang::parsing::TokenKind::EndOfFile) {
       return;
+    }
+
+    // Keep inline comments attached to the preceding token when wrapping
+    // before the next token. Moving them to the continuation line can make
+    // them look detached on the next formatting pass.
+    if (decision.action == TokenAction::kWrap &&
+        !trivia.inline_comments.empty() && !state.currentLineEmpty()) {
+      for (const auto& comment : trivia.inline_comments) {
+        state.appendRaw(comment.spaces_before);
+        state.appendComment(comment.text);
+      }
+      state.finishLine();
+      state.ensureIndent(decision.spaces_before);
+      state.appendToken(ft.token.rawText(), ft.token.location().offset());
+      continue;
     }
 
     if (i == 0 || state.currentLineEmpty()) {
