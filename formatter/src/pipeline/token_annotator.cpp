@@ -183,11 +183,6 @@ auto TokenAnnotator::determineTokenTypes(
         ft.type = TokenType::kEndModuleKeyword;
         continue;
 
-      case TK::InterfaceKeyword:
-        ft.type = TokenType::kGeneric;
-        next_is_module_name = true;
-        continue;
-
       case TK::FunctionKeyword:
         ft.type = TokenType::kFunctionKeyword;
         continue;
@@ -206,10 +201,37 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::ClassKeyword:
         ft.type = TokenType::kClassKeyword;
+        next_is_module_name = false;
         continue;
 
       case TK::EndClassKeyword:
         ft.type = TokenType::kEndClassKeyword;
+        continue;
+
+      case TK::PackageKeyword:
+        ft.type = TokenType::kPackageKeyword;
+        next_is_module_name = true;
+        continue;
+
+      case TK::EndPackageKeyword:
+        ft.type = TokenType::kEndPackageKeyword;
+        continue;
+
+      case TK::InterfaceKeyword:
+        ft.type = TokenType::kInterfaceKeyword;
+        next_is_module_name = true;
+        continue;
+
+      case TK::EndInterfaceKeyword:
+        ft.type = TokenType::kEndInterfaceKeyword;
+        continue;
+
+      case TK::ImportKeyword:
+        ft.type = TokenType::kImportKeyword;
+        continue;
+
+      case TK::ExportKeyword:
+        ft.type = TokenType::kExportKeyword;
         continue;
 
       case TK::GenerateKeyword:
@@ -306,6 +328,10 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::Dot:
         ft.type = TokenType::kDot;
+        continue;
+
+      case TK::DoubleColon:
+        ft.type = TokenType::kGeneric;
         continue;
 
       case TK::Hash:
@@ -521,12 +547,13 @@ auto TokenAnnotator::determineTokenTypes(
       case TK::ParameterKeyword:
       case TK::LocalParamKeyword:
       case TK::GenVarKeyword:
-      case TK::EndInterfaceKeyword:
-      case TK::StaticKeyword:
       case TK::AutomaticKeyword:
       case TK::ExtendsKeyword:
       case TK::TypeKeyword:
       case TK::ReturnKeyword:
+      case TK::StaticKeyword:
+      case TK::ImplementsKeyword:
+      case TK::NewKeyword:
         ft.type = TokenType::kGeneric;
         continue;
 
@@ -561,6 +588,15 @@ auto TokenAnnotator::determineTokenTypes(
 
       case TK::IntegerBase:  // 4'b, 8'h
         ft.type = TokenType::kIntegerBase;
+        continue;
+
+      // `and`/`or`/`xor` are array reduction methods when they follow a dot
+      // (e.g. `b.and`); elsewhere they are gate primitives / event separators.
+      case TK::OrKeyword:
+      case TK::AndKeyword:
+      case TK::XorKeyword:
+        ft.type = (prev_kind == TK::Dot) ? TokenType::kArrayReductionMethod
+                                         : TokenType::kUnknown;
         continue;
 
       default:
@@ -671,7 +707,8 @@ auto implSpacesRequired(TokenPair p) -> size_t {
   if (left.type == TokenType::kHash) {
     return 0;
   }
-  if (left.type == TokenType::kDot || right.type == TokenType::kDot) {
+  if (left.type == TokenType::kDot || right.type == TokenType::kDot ||
+      lk == TK::DoubleColon || rk == TK::DoubleColon) {
     return 0;
   }
   if (left.type == TokenType::kAtSign) {
@@ -691,6 +728,7 @@ auto implSpacesRequired(TokenPair p) -> size_t {
   if (right.token.kind == TK::OpenBracket &&
       (left.token.kind == TK::Identifier ||
        left.token.kind == TK::SystemIdentifier ||
+       left.token.kind == TK::NewKeyword ||
        left.token.kind == TK::CloseBracket ||
        left.token.kind == TK::CloseParenthesis)) {
     return 0;
@@ -700,6 +738,10 @@ auto implSpacesRequired(TokenPair p) -> size_t {
       (left.type == TokenType::kModuleName ||
        left.type == TokenType::kInstanceName)) {
     return 1;
+  }
+  if (right.token.kind == TK::OpenParenthesis &&
+      left.type == TokenType::kArrayReductionMethod) {
+    return 0;
   }
   if (right.token.kind == TK::OpenParenthesis &&
       (left.token.kind == TK::Identifier ||
@@ -724,7 +766,8 @@ auto implBreakPenalty(TokenPair p) -> size_t {
       left.type == TokenType::kAssignmentOperator) {
     return Penalty::kSoft;
   }
-  if (left.type == TokenType::kDot || left.type == TokenType::kHash) {
+  if (left.type == TokenType::kDot || left.type == TokenType::kHash ||
+      left.token.kind == TK::DoubleColon) {
     return Penalty::kHard;
   }
   if (right.balancing == GroupBalancing::kClose) {
@@ -742,6 +785,8 @@ auto implBreakPenalty(TokenPair p) -> size_t {
     case TokenType::kEndClassKeyword:
     case TokenType::kEndGenerateKeyword:
     case TokenType::kEndCaseKeyword:
+    case TokenType::kEndPackageKeyword:
+    case TokenType::kEndInterfaceKeyword:
       return true;
     default:
       return false;
