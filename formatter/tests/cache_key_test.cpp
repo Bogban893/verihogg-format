@@ -87,7 +87,7 @@ TEST(CacheKeyTest, EveryCurrentStyleFieldInvalidatesKey) {
     };
     for (const auto member : members) {
       auto changed = base;
-      changed.*member = IndentationPolicy::kIndent;
+      changed.*member = IndentationPolicy::kWrap;
       EXPECT_NE(makeCacheKey("source", changed, "build"), key);
     }
   }
@@ -100,6 +100,7 @@ TEST(CacheKeyTest, EveryCurrentStyleFieldInvalidatesKey) {
         &FormatStyle::expand_coverpoints,
         &FormatStyle::try_wrap_long_lines,
         &FormatStyle::wrap_end_else_clauses,
+        &FormatStyle::break_after_parameter_override,
     };
     for (const auto member : members) {
       auto changed = base;
@@ -107,6 +108,32 @@ TEST(CacheKeyTest, EveryCurrentStyleFieldInvalidatesKey) {
       EXPECT_NE(makeCacheKey("source", changed, "build"), key);
     }
   }
+  const auto check_members = [&]<typename T, size_t N>(
+                                 const std::array<T FormatStyle::*, N>& members,
+                                 T value) {
+    for (const auto member : members) {
+      auto changed = base;
+      changed.*member = value;
+      EXPECT_NE(makeCacheKey("source", changed, "build"), key);
+    }
+  };
+  check_members(std::array{&FormatStyle::named_port_paren_alignment,
+                           &FormatStyle::named_parameter_paren_alignment},
+                format::ParenAlignment::kBoth);
+  check_members(std::array{&FormatStyle::module_body_indentation},
+                format::ModuleBodyIndentation::kNone);
+  check_members(std::array{&FormatStyle::module_parameter_list_opening,
+                           &FormatStyle::module_port_list_opening},
+                format::ListOpening::kNextLine);
+  check_members(std::array{&FormatStyle::port_list_comma_placement,
+                           &FormatStyle::parameter_list_comma_placement},
+                format::ListCommaPlacement::kLeading);
+  check_members(std::array{&FormatStyle::packed_dimension_separator,
+                           &FormatStyle::spacing_before_unpacked_dimensions},
+                format::DimensionSpacing::kSpace);
+  check_members(std::array{&FormatStyle::named_port_paren_padding,
+                           &FormatStyle::named_parameter_paren_padding},
+                format::ParenPadding::kSpaced);
   {
     auto changed = base;
     changed.line_terminator = LineTerminator::kCrLf;
