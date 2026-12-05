@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,6 +20,8 @@
 #include "formatter.h"
 #include "pipeline/cache_build_id.h"
 #include "pipeline/cache_key.h"
+#include "pipeline/cache_manager.h"
+#include "pipeline/format_checker.h"
 
 namespace {
 namespace fs = std::filesystem;
@@ -71,6 +74,19 @@ class RunnerCheckTest : public ::testing::Test {
       run.cache_directory = (dir_ / "cache").string();
     }
     return format::runFormatter(files, styles, run,
+                                {.out = &out_, .err = &err_});
+  }
+
+  auto formatFile(const fs::path& path, const format::FormatStyle& style = {},
+                  bool inplace = true, bool fail_output = false) -> int {
+    format::RunConfig run;
+    run.inplace = inplace;
+    run.no_links = true;
+    run.cache_directory = (dir_ / "cache").string();
+    if (fail_output) {
+      out_.setstate(std::ios::badbit);
+    }
+    return format::runFormatter(std::vector{path}, std::vector{style}, run,
                                 {.out = &out_, .err = &err_});
   }
 
@@ -223,7 +239,8 @@ TEST_F(RunnerCheckTest, CachedChecksKeepPerFileStylesAndDiagnostics) {
 }
 
 TEST_F(RunnerCheckTest, CacheWriteFailureIsOnlyWarning) {
-  if (!format::formatterBuildId()) {
+  const auto& build_id = format::formatterBuildId();
+  if (!build_id) {
     GTEST_SKIP() << "Build identity is unavailable on this platform";
   }
   makeFile("cache", "not a directory");
@@ -231,6 +248,70 @@ TEST_F(RunnerCheckTest, CacheWriteFailureIsOnlyWarning) {
   EXPECT_EQ(check({clean}, {{}}, true), 0);
   EXPECT_NE(err().find("Warning: cannot use cache"), std::string::npos);
   EXPECT_TRUE(out().empty());
+}
+
+TEST_F(RunnerCheckTest, InplaceFormattingPopulatesCacheForNextCheck) {
+  const auto& build_id = format::formatterBuildId();
+  if (!build_id) {
+    GTEST_SKIP() << "No source identity was supplied at build time";
+  }
+  const auto path = makeFile("input.sv", "module m; assign   a=b; endmodule");
+  auto style = format::FormatStyle::defaults();
+  style.indentation_spaces = 4;
+  EXPECT_EQ(formatFile(path, style), 0);
+  const format::CacheManager cache(dir() / "cache");
+  const auto result =
+      format::FormatChecker(style).checkFile(path, &cache, *build_id);
+  EXPECT_EQ(result.status, format::CheckStatus::kClean);
+  EXPECT_TRUE(result.cache_hit);
+  EXPECT_TRUE(out().empty());
+}
+
+TEST_F(RunnerCheckTest, PreviewCachesOutputBytesAndLeavesInputUntouched) {
+  const auto& build_id = format::formatterBuildId();
+  if (!build_id) {
+    GTEST_SKIP() << "No source identity was supplied at build time";
+  }
+  const std::string source = "module m; assign   a=b; endmodule";
+  const auto path = makeFile("input.sv", source);
+  EXPECT_EQ(formatFile(path, {}, false), 0);
+  const auto expected = formatted(source);
+  EXPECT_EQ(out(), expected);
+  EXPECT_EQ(read(path), source);
+  const format::CacheManager cache(dir() / "cache");
+  EXPECT_TRUE(cache.contains(format::makeCacheKey(expected, {}, *build_id)));
+  EXPECT_FALSE(cache.contains(format::makeCacheKey(source, {}, *build_id)));
+  const auto result =
+      format::FormatChecker({}).checkFile(path, &cache, *build_id);
+  EXPECT_EQ(result.status, format::CheckStatus::kDirty);
+  EXPECT_FALSE(result.cache_hit);
+}
+
+TEST_F(RunnerCheckTest, FormattingWarningsAreNotCached) {
+  const auto path = makeFile(
+      "bad.sv", "module m;\n  assign y  = foo]bar;   // bad\nendmodule\n");
+  EXPECT_GT(formatFile(path), 0);
+  EXPECT_FALSE(fs::exists(dir() / "cache"));
+  EXPECT_NE(err().find("unmatched closing bracket"), std::string::npos);
+}
+
+TEST_F(RunnerCheckTest, CacheWriteFailureDoesNotFailFormatting) {
+  const auto& build_id = format::formatterBuildId();
+  if (!build_id) {
+    GTEST_SKIP() << "No source identity was supplied at build time";
+  }
+  makeFile("cache", "not a directory");
+  const std::string source = "module m; assign   a=b; endmodule";
+  const auto path = makeFile("input.sv", source);
+  EXPECT_EQ(formatFile(path), 0);
+  EXPECT_EQ(read(path), formatted(source));
+  EXPECT_NE(err().find("Warning: cannot use cache"), std::string::npos);
+}
+
+TEST_F(RunnerCheckTest, FailedOutputIsNotCached) {
+  const auto path = makeFile("input.sv", "module m; endmodule");
+  EXPECT_THROW(formatFile(path, {}, false, true), std::runtime_error);
+  EXPECT_FALSE(fs::exists(dir() / "cache"));
 }
 
 }  // namespace

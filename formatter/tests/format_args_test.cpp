@@ -151,10 +151,19 @@ TEST_F(FormatArgsTest, CacheAcceptsExplicitDirectory) {
   EXPECT_EQ(run.cache_directory, "some cache");
 }
 
-TEST_F(FormatArgsTest, CacheRequiresCheck) { EXPECT_FALSE(parse({"--cache"})); }
+TEST_F(FormatArgsTest, CacheCanBeUsedWhenFormatting) {
+  const auto [style, run] = buildStyle({"--inplace", "--cache", "input.sv"});
+  EXPECT_TRUE(run.inplace);
+  EXPECT_FALSE(run.check);
+  EXPECT_EQ(run.cache_directory, ".verihogg-format-cache");
+  ASSERT_EQ(getBinder().files().size(), 1U);
+  EXPECT_EQ(getBinder().files().front(), "input.sv");
+}
 
-TEST_F(FormatArgsTest, CacheRejectsExplicitlyDisabledCheck) {
-  EXPECT_FALSE(parse({"--check=false", "--cache"}));
+TEST_F(FormatArgsTest, CacheAllowsExplicitlyDisabledCheck) {
+  const auto [style, run] = buildStyle({"--check=false", "--cache"});
+  EXPECT_FALSE(run.check);
+  EXPECT_EQ(run.cache_directory, ".verihogg-format-cache");
 }
 
 TEST_F(FormatArgsTest, CacheIsDisabledByDefault) {

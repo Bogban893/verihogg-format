@@ -81,7 +81,7 @@ Formatting options:
       --config <path>                  Load configuration from a YAML file
   -n, --inplace                        Overwrite source files instead of stdout
       --check                          Check formatting without rewriting files
-      --cache[=<directory>]            Cache successful checks (requires --check)
+      --cache[=<directory>]            Cache successful checks and formatted output
                                        Default: .verihogg-format-cache
       --no-links                       Omit GitHub issue links in the summary
 
@@ -189,14 +189,12 @@ FormatArgsBinder::FormatArgsBinder() {
   auto* inplace = app_.add_flag(
       "-n,--inplace", inplace_,
       "Overwrite the source files instead of outputting to stdout");
-  auto* check = app_.add_flag("--check", check_,
-                              "Check formatting without rewriting files")
-                    ->excludes(inplace);
+  app_.add_flag("--check", check_, "Check formatting without rewriting files")
+      ->excludes(inplace);
   // Keep following positional filenames separate from an optional cache path.
   app_.add_flag(
-          "--cache{.verihogg-format-cache}", cache_directory_,
-          "Cache successful checks; use --cache=<directory> for a custom path")
-      ->needs(check);
+      "--cache{.verihogg-format-cache}", cache_directory_,
+      "Cache clean output; use --cache=<directory> for a custom path");
 
   app_.add_option("--config", config_path_,
                   "Load configuration from a YAML file");
@@ -549,11 +547,6 @@ auto FormatArgsBinder::buildRunConfig() const -> RunConfig {
   return run;
 }
 
-void FormatArgsBinder::parse(int argc, char** argv) {
-  app_.parse(argc, argv);
-  if (cache_directory_.has_value() && !check_.value_or(false)) {
-    throw CLI::ValidationError("--cache", "requires --check to be enabled");
-  }
-}
+void FormatArgsBinder::parse(int argc, char** argv) { app_.parse(argc, argv); }
 
 }  // namespace format

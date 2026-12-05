@@ -100,9 +100,13 @@ If an input path cannot be found, `--check` reports the error and continues chec
 ```sh
 verihogg-format --check --cache file.sv
 verihogg-format --check --cache=/path/to/cache file.sv
+verihogg-format --inplace --cache file.sv
 ```
 
-Only clean files without warnings are cached. Each run still reads source bytes
+Only clean files without warnings are cached. With file inputs, `--cache` also
+stores the newly formatted output after a successful in-place write or stdout
+write, speeding up subsequent checks of those bytes. Formatting still always
+runs; stdin input does not populate the cache. Each run still reads source bytes
 and resolves configuration; a matching SHA-256 key skips lexing and formatting.
 The key includes file contents, all resolved style fields, and the formatter
 build identity. File timestamps are not used to trust unchanged contents.
@@ -155,7 +159,7 @@ These options affect the current formatter:
 | `--config PATH` | automatic search | Load one specific YAML configuration file. |
 | `-n, --inplace` | off | Rewrite input files. |
 | `--check` | off | Check without rewriting input files. |
-| `--cache[=<directory>]` | off | Cache successful checks; requires `--check`. Default: `.verihogg-format-cache`. |
+| `--cache[=<directory>]` | off | Cache successful checks and newly formatted file output. Default: `.verihogg-format-cache`. |
 | `--no-links` | off | Hide GitHub issue links in the diagnostic summary, including in `--check`. |
 | `--wrap_end_else_clauses` | off | Put a block-closing `end` and the following `else` on separate lines. |
 
