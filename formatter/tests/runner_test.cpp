@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +18,7 @@
 #include "data/lex_context.h"
 #include "formatter.h"
 #include "pipeline/cache_build_id.h"
+#include "pipeline/cache_key.h"
 
 namespace {
 namespace fs = std::filesystem;
@@ -69,6 +74,12 @@ class RunnerCheckTest : public ::testing::Test {
                                 {.out = &out_, .err = &err_});
   }
 
+  static auto read(const fs::path& path) -> std::string {
+    std::ifstream in{path, std::ios::binary};
+    return {std::istreambuf_iterator<char>{in},
+            std::istreambuf_iterator<char>{}};
+  }
+
   [[nodiscard]] auto dir() const -> const fs::path& { return dir_; }
   [[nodiscard]] auto out() const -> std::string { return out_.str(); }
   [[nodiscard]] auto err() const -> std::string { return err_.str(); }
@@ -106,6 +117,21 @@ TEST_F(RunnerCheckTest, ReadErrorDoesNotAbortOtherChecks) {
                        "\nNeeds formatting: " + dirty.string() + "\n");
 }
 
+#if defined(__unix__) || defined(__APPLE__)
+TEST_F(RunnerCheckTest, UnreadableFileDoesNotAbortOtherChecks) {
+  if (geteuid() == 0) {
+    GTEST_SKIP() << "Root can read files regardless of permission bits";
+  }
+  const auto unreadable = makeFile("unreadable.sv", "module m; endmodule");
+  const auto dirty = makeFile("dirty.sv", "module m; assign   a=b; endmodule");
+  fs::permissions(unreadable, fs::perms::none);
+  EXPECT_EQ(check({unreadable, dirty}, {{}, {}}), 2);
+  EXPECT_TRUE(out().empty());
+  EXPECT_EQ(err(), "Error: cannot read " + unreadable.string() +
+                       "\nNeeds formatting: " + dirty.string() + "\n");
+}
+#endif
+
 TEST_F(RunnerCheckTest, UsesIndividualStylesForFiles) {
   const std::string source = "module m; assign a=b; endmodule";
   const auto first = format::FormatStyle::defaults();
@@ -123,7 +149,7 @@ TEST_F(RunnerCheckTest, UsesIndividualStylesForFiles) {
 TEST_F(RunnerCheckTest, ReportsRecoveryWarnings) {
   const auto path = makeFile(
       "bad.sv", "module m;\n  assign y  = foo]bar;   // bad\nendmodule\n");
-  check({path}, {{}});
+  EXPECT_EQ(check({path}, {{}}), 0);
   EXPECT_TRUE(out().empty());
   EXPECT_NE(err().find("unmatched closing bracket"), std::string::npos);
   EXPECT_NE(err().find("first at " + path.filename().string() + ":"),
@@ -168,7 +194,8 @@ TEST_F(RunnerCheckTest, EmptyInputHasNoDiagnostics) {
 }
 
 TEST_F(RunnerCheckTest, CachedChecksKeepPerFileStylesAndDiagnostics) {
-  if (!format::formatterBuildId()) {
+  const auto& build_id = format::formatterBuildId();
+  if (!build_id) {
     GTEST_SKIP() << "Build identity is unavailable on this platform";
   }
   const std::string source = "module m; assign a=b; endmodule";
@@ -179,7 +206,18 @@ TEST_F(RunnerCheckTest, CachedChecksKeepPerFileStylesAndDiagnostics) {
   EXPECT_EQ(check({clean, dirty}, {style, {}}, true), 1);
   const auto expected = "Needs formatting: " + dirty.string() + "\n";
   EXPECT_EQ(err(), expected);
+  const auto entry =
+      dir() / "cache" / format::makeCacheKey(read(clean), style, *build_id);
+  ASSERT_TRUE(fs::is_regular_file(entry));
+  const auto cached_record = read(entry);
+  const auto old_time = fs::last_write_time(entry) - std::chrono::hours(1);
+  fs::last_write_time(entry, old_time);
   EXPECT_EQ(check({clean, dirty}, {style, {}}, true), 1);
+  EXPECT_EQ(read(entry), cached_record);
+  EXPECT_EQ(fs::last_write_time(entry), old_time);
+  EXPECT_EQ(std::distance(fs::directory_iterator(dir() / "cache"),
+                          fs::directory_iterator{}),
+            1);
   EXPECT_EQ(err(), expected + expected);
   EXPECT_TRUE(out().empty());
 }
