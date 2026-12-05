@@ -107,10 +107,12 @@ and resolves configuration; a matching SHA-256 key skips lexing and formatting.
 The key includes file contents, all resolved style fields, and the formatter
 build identity. File timestamps are not used to trust unchanged contents.
 
-On Linux, the build identity hashes the executable and loaded libraries once
-per process. Caching is disabled if that identity cannot be determined or on
-unsupported platforms. Cache failures do not fail checks: unreadable or corrupt
-records are misses, and failed writes produce warnings. Diagnostics remain in
+The build identity is embedded at build time from the Git revision and tracked
+local changes. Nix supplies its source identity when building without `.git`.
+Other source archives can pass `-DVHG_BUILD_ID=<immutable-source-id>` to CMake;
+caching is disabled if no identity is available. SHA-256 uses vendored PicoSHA2
+and does not require OpenSSL. Cache failures do not fail checks: unreadable or
+corrupt records are misses, and failed writes produce warnings. Diagnostics remain in
 input file order. `--cache` does not consume the next filename; use `=` to set
 its directory.
 

@@ -5,9 +5,8 @@
 
 namespace format {
 
-// Computed once per process from the executable and loaded libraries on Linux.
-// Unsupported platforms and unreadable objects return nullopt: caching must
-// then be disabled rather than sharing an "unknown" build identity.
+// Embedded at build time from Git or an explicit source identity supplied by
+// the packager. Returns nullopt when neither is available, disabling caching.
 [[nodiscard]] auto formatterBuildId() -> const std::optional<std::string>&;
 
 }  // namespace format

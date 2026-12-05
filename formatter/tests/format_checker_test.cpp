@@ -11,7 +11,6 @@
 
 #include "data/lex_context.h"
 #include "formatter.h"
-#include "pipeline/cache_build_id.h"
 #include "pipeline/cache_key.h"
 #include "pipeline/cache_manager.h"
 
@@ -240,30 +239,6 @@ TEST_F(FormatCheckerTest, MissingBuildIdentityDisablesCache) {
   EXPECT_FALSE(result.cache_hit);
   EXPECT_TRUE(result.cache_error);
   EXPECT_FALSE(fs::exists(cacheDirectory()));
-}
-
-TEST_F(FormatCheckerTest, StreamingHashReadsAllBytes) {
-  constexpr size_t kContentSize = 131073;
-  std::string contents(kContentSize, 'x');
-  contents.at(contents.size() / 2) = '\0';
-  write(contents);
-  EXPECT_EQ(format::sha256File(path()), format::sha256(contents));
-  contents.back() = 'y';
-  write(contents);
-  EXPECT_EQ(format::sha256File(path()), format::sha256(contents));
-  EXPECT_FALSE(format::sha256File(path().parent_path()).has_value());
-  EXPECT_FALSE(format::sha256File(path().parent_path() / "absent").has_value());
-}
-
-TEST(CacheBuildIdTest, IdentityIsStableWithinProcess) {
-  const auto& identity = format::formatterBuildId();
-#if defined(__linux__)
-  ASSERT_TRUE(identity.has_value());
-  EXPECT_EQ(identity.value_or("").size(), format::sha256("").size());
-  EXPECT_EQ(format::formatterBuildId(), identity);
-#else
-  EXPECT_FALSE(identity.has_value());
-#endif
 }
 
 }  // namespace

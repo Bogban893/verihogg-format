@@ -36,6 +36,7 @@
             version = "0.1.0";
             src = ./.;
             doCheck = true;
+            cmakeFlags = [ "-DVHG_BUILD_ID=${self.rev or self.narHash}" ];
 
             meta = {
               description = "SystemVerilog formatter powered by Slang";
@@ -57,7 +58,6 @@
                 sv-lang
                 microsoft-gsl
                 cli11
-                openssl
                 yaml-cpp
                 valijson
               ]
