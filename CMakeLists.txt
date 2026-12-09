@@ -53,8 +53,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   ${VHG_SCHEMA_FILE})
 
 # Resolve Git identity at build time so an incremental build sees new commits
-# and tracked edits without requiring a manual CMake reconfigure. Packagers
-# without .git can supply an immutable source identity (Nix does this below).
+# and local source edits without requiring a manual CMake reconfigure.
+# Packagers without .git can supply an immutable source identity; see flake.nix.
 set(VHG_BUILD_ID "" CACHE STRING "Immutable source identity for cache keys")
 set(VHG_BUILD_ID_SOURCE ${VHG_GENERATED_DIR}/cache_build_id.cpp)
 add_custom_target(verihogg-build-id
@@ -62,6 +62,7 @@ add_custom_target(verihogg-build-id
     "-DVHG_BUILD_ID=${VHG_BUILD_ID}"
     "-DVHG_GIT_EXECUTABLE=${GIT_EXECUTABLE}"
     "-DVHG_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+    "-DVHG_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}"
     "-DVHG_OUTPUT=${VHG_BUILD_ID_SOURCE}"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/cache_build_id.cmake
   BYPRODUCTS ${VHG_BUILD_ID_SOURCE}
