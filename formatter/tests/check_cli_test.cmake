@@ -57,7 +57,8 @@ if(NOT "${dirty_content}" STREQUAL "module m;endmodule\n" OR
    NOT "${clean_content}" STREQUAL "module m;\nendmodule\n")
   message(FATAL_ERROR "--check modified an input file")
 endif()
-# Formatting with --cache primes the same records used by subsequent checks.
+# Verify formatting publishes a record before checking, so a later check
+# cannot conceal a missing formatting-time write by creating the record itself.
 execute_process(
   COMMAND "${FORMATTER}" --config "${test_dir}/config.yaml"
     --inplace "--cache=${test_dir}/cache" "${dirty}"
@@ -70,12 +71,30 @@ file(READ "${dirty}" formatted_content)
 if(NOT formatted_content STREQUAL "${clean_content}")
   message(FATAL_ERROR "--inplace --cache did not format the file")
 endif()
-check_cli(0 FALSE "--cache=${test_dir}/cache" "${dirty}")
 if(NOT errors MATCHES "cannot identify formatter build")
   file(GLOB records "${test_dir}/cache/*")
   list(LENGTH records record_count)
   if(NOT record_count EQUAL 1)
-    message(FATAL_ERROR "Expected one shared formatting/check record, got ${record_count}")
+    message(FATAL_ERROR "Formatting should create one record before checking, got ${record_count}")
+  endif()
+  list(GET records 0 record)
+  file(SHA256 "${record}" original_record_hash)
+  file(TIMESTAMP "${record}" original_record_time "%s.%f")
+  if(CMAKE_VERSION VERSION_LESS 3.23)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
+  endif()
+endif()
+check_cli(0 FALSE "--cache=${test_dir}/cache" "${dirty}")
+if(DEFINED record)
+  file(GLOB checked_records "${test_dir}/cache/*")
+  if(NOT checked_records STREQUAL records)
+    message(FATAL_ERROR "Check did not reuse the formatting cache record")
+  endif()
+  file(SHA256 "${record}" checked_record_hash)
+  file(TIMESTAMP "${record}" checked_record_time "%s.%f")
+  if(NOT checked_record_hash STREQUAL original_record_hash OR
+     NOT checked_record_time STREQUAL original_record_time)
+    message(FATAL_ERROR "Check modified the formatting cache record")
   endif()
 endif()
 file(REMOVE_RECURSE "${test_dir}")
