@@ -28,10 +28,15 @@
         { self', pkgs, ... }:
         let
           inherit (pkgs) lib;
-          # flake-compat exposes only the immutable store path for archives.
-          sourceId = self.rev or self.narHash or (
+          # A clean Git flake is identified by its revision. dirtyRev only
+          # marks HEAD as dirty, so local edits also need a content fingerprint.
+          # narHash covers the source snapshot Nix actually builds (untracked
+          # Git files are excluded). Legacy flake-compat archives have neither
+          # revision nor narHash; their immutable store path identifies contents.
+          sourceHash = self.narHash or (
             builtins.hashString "sha256" (toString self.outPath)
           );
+          sourceId = self.rev or "${self.dirtyRev or "source"}-${sourceHash}";
         in
         {
           packages.default = self'.packages.verihogg-format;
