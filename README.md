@@ -111,14 +111,32 @@ and resolves configuration; a matching SHA-256 key skips lexing and formatting.
 The key includes file contents, all resolved style fields, and the formatter
 build identity. File timestamps are not used to trust unchanged contents.
 
-The build identity is embedded at build time from the Git revision and tracked
-local changes. Nix supplies its source identity when building without `.git`.
+The build identity is embedded at build time from the Git revision and local
+changes, including non-ignored untracked files outside the CMake build directory.
+Nix supplies the identity of its source snapshot: a clean Git revision, or a
+content fingerprint for modified sources and archives. Nix's Git source snapshots
+exclude untracked files, so add new source files to Git before building with Nix.
 Other source archives can pass `-DVHG_BUILD_ID=<immutable-source-id>` to CMake;
-caching is disabled if no identity is available. SHA-256 uses vendored PicoSHA2
-and does not require OpenSSL. Cache failures do not fail checks: unreadable or
-corrupt records are misses, and failed writes produce warnings. Diagnostics remain in
-input file order. `--cache` does not consume the next filename; use `=` to set
-its directory.
+caching is disabled if no identity is available. The CMake and Nix identities
+describe different source snapshots and need not be identical.
+
+Compiler versions, build options and dependency versions are not separately
+fingerprinted. Changing them while keeping the same source identity may reuse
+older cache entries. Clear the cache when changing the toolchain or dependencies,
+or supply a distinct `VHG_BUILD_ID` for a CMake build.
+
+Caching newly formatted output assumes the formatter is idempotent: formatting
+the output again should produce the same bytes. Idempotency is covered by tests;
+there is no second formatting pass before caching. If a missed formatter bug
+violates this assumption, a cached check may report a file as clean even when
+another pass would change it. Retry `--check` without `--cache` and
+[report an issue](https://github.com/verihogg/verihogg-format/issues/new/choose)
+if this happens.
+
+SHA-256 uses vendored PicoSHA2 and does not require OpenSSL. Cache failures do
+not fail checks: unreadable or corrupt records are misses, and failed writes
+produce warnings. Diagnostics remain in input file order. `--cache` does not
+consume the next filename; use `=` to set its directory.
 
 Records are stored independently and published atomically, allowing concurrent
 runs to share a cache directory. There is no automatic eviction yet; remove the
