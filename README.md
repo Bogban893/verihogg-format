@@ -133,8 +133,8 @@ another pass would change it. Retry `--check` without `--cache` and
 [report an issue](https://github.com/verihogg/verihogg-format/issues/new/choose)
 if this happens.
 
-SHA-256 uses vendored PicoSHA2 and does not require OpenSSL. Cache failures do
-not fail checks: unreadable or corrupt records are misses, and failed writes
+SHA-256 uses vendored PicoSHA2. Cache failures do not fail checks:
+unreadable or corrupt records are misses, and failed writes
 produce warnings. Diagnostics remain in input file order. `--cache` does not
 consume the next filename; use `=` to set its directory.
 
