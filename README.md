@@ -133,7 +133,7 @@ another pass would change it. Retry `--check` without `--cache` and
 [report an issue](https://github.com/verihogg/verihogg-format/issues/new/choose)
 if this happens.
 
-SHA-256 uses vendored PicoSHA2. Cache failures do not fail checks:
+SHA-256 uses PicoSHA2. Cache failures do not fail checks:
 unreadable or corrupt records are misses, and failed writes
 produce warnings. Diagnostics remain in input file order. `--cache` does not
 consume the next filename; use `=` to set its directory.
@@ -284,7 +284,7 @@ docker run --rm -v "$(pwd)":/data -w /data \
 
 ### Nix
 
-The flake pins dependencies, including the SCR1 source used by integration tests:
+The flake pins dependencies, including PicoSHA2 and the SCR1 source used by integration tests:
 
 ```sh
 git clone https://github.com/verihogg/verihogg-format.git
@@ -297,7 +297,7 @@ Use `nix develop` for a development shell with build tools and clang tools. The 
 
 ### CMake
 
-You need a C++20 compiler, CMake 3.20+, and the development packages for [slang](https://github.com/MikePopoloski/slang), [Microsoft GSL](https://github.com/microsoft/GSL), [CLI11](https://github.com/CLIUtils/CLI11), [yaml-cpp](https://github.com/jbeder/yaml-cpp), and [valijson](https://github.com/tristanpenman/valijson). CMake also finds the platform thread library. Depending on your package layout, set `CMAKE_PREFIX_PATH` or the corresponding `*_DIR` variables.
+You need a C++20 compiler, CMake 3.20+, and the development packages for [slang](https://github.com/MikePopoloski/slang), [Microsoft GSL](https://github.com/microsoft/GSL), [CLI11](https://github.com/CLIUtils/CLI11), [yaml-cpp](https://github.com/jbeder/yaml-cpp), [valijson](https://github.com/tristanpenman/valijson), and [PicoSHA2](https://github.com/okdshin/PicoSHA2). CMake also finds the platform thread library. Depending on your package layout, set `CMAKE_PREFIX_PATH` or the corresponding `*_DIR` variables. If `picosha2.h` is outside the standard include paths, pass `-DPICOSHA2_INCLUDE_DIR=/path/to/PicoSHA2`.
 
 To build only the formatter executable, without discovering Google Test:
 

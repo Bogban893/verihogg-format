@@ -21,6 +21,7 @@ find_package(Microsoft.GSL CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Git QUIET)
+find_path(PICOSHA2_INCLUDE_DIR NAMES picosha2.h REQUIRED)
 
 find_package(yaml-cpp CONFIG REQUIRED)
 find_package(valijson CONFIG REQUIRED)
@@ -82,7 +83,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 add_executable(${PROJECT_NAME} ${SRC} ${VHG_GENERATED_SOURCE})
 add_dependencies(${PROJECT_NAME} verihogg-build-id)
 target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/picosha2)
+  ${PICOSHA2_INCLUDE_DIR})
 
 target_include_directories(${PROJECT_NAME}
   PUBLIC
@@ -131,7 +132,7 @@ if(GTest_FOUND)
   add_library(verihogg-format-lib STATIC ${LIB_SRC} ${VHG_GENERATED_SOURCE})
   add_dependencies(verihogg-format-lib verihogg-build-id)
   target_include_directories(verihogg-format-lib SYSTEM PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/picosha2)
+    ${PICOSHA2_INCLUDE_DIR})
   target_include_directories(verihogg-format-lib PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/formatter/include>)
   target_compile_definitions(verihogg-format-lib
